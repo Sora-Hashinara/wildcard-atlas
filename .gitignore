@@ -1,0 +1,5 @@
+settings.json
+settings.json.*
+.write_test
+__pycache__/
+*.pyc
