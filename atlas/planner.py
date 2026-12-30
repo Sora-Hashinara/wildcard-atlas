@@ -2,8 +2,8 @@
 import heapq, itertools
 class Step:
     """one fusion: parts are Steps (made earlier) or (id, level) tuples (owned)"""
-    __slots__ = ('result', 'parts', 'special', 'sequence')
-    def __init__(s, result, parts, special=False): s.result, s.parts, s.special, s.sequence = result, parts, special, None
+    __slots__ = ('result', 'parts', 'special', 'sequence', 'again')  # again: held personas that are made anew on the way (bits)
+    def __init__(s, result, parts, special=False): s.result, s.parts, s.special, s.sequence, s.again = result, parts, special, None, 0
     def order(s):
         """fusions in the order to do them (schedule() sets a safe one for roster plans)"""
         if s.sequence: return s.sequence
@@ -33,7 +33,7 @@ def plan_roster(rules, roster, target, max_level=99, max_used=7, recipe_ok=lambd
     fee(id): yen for making a persona above Joker's level. target None: every persona that can be made -> its plan."""
     if rules.TRIPLE: return plan_triple(rules, roster, target, max_level, max_used, recipe_ok, limit, cancelled, fee)
     n = len(roster); R = rules; lv = {i: p['level'] for i, p in R.p.items()}; full = (1 << n)-1; own = [i for i, _ in roster]
-    reach = {1 << k: {roster[k][0]: roster[k]} for k in range(n)}; memo = {}; found = []; seen = set(); every = {}
+    reach = {1 << k: {roster[k][0]: [roster[k]]} for k in range(n)}; place = {i: 1 << k for k, i in enumerate(own)}; memo = {}; found = []; seen = set(); every = {}
     big = [s for s in R.special if len(s['ingredients']) > 2 and s['result'] not in R.unavailable and recipe_ok(s)]
     pair_bad = {frozenset(s['ingredients']) for s in R.special if len(s['ingredients']) == 2 and not recipe_ok(s)}
     def mix(a, b):
@@ -45,18 +45,23 @@ def plan_roster(rules, roster, target, max_level=99, max_used=7, recipe_ok=lambd
     def note(plan):
         k = tuple(sorted((x.result, tuple(sorted(pid(p) for p in x.parts))) for x in plan.order()))
         if k in seen: return
-        seen.add(k); q = schedule(plan, roster)
-        if q: plan.sequence = q; found.append(plan)
+        q = schedule(plan, roster)  # the same list of fusions can work with your own Clotho and fail with a newly made one
+        if q: seen.add(k); plan.sequence = q; found.append(plan)
     def cover(need, mask):  # split mask into groups that make each needed ingredient
-        if not need: return [] if not mask else None
-        sub = mask
-        while sub:
-            got = reach.get(sub, {}).get(need[0])
-            if got is not None:
-                rest = cover(need[1:], mask ^ sub)
-                if rest is not None: return [got]+rest
+        if not need: return [[]] if not mask else []
+        out = []; sub = mask
+        while sub and len(out) < 12:
+            for got in reach.get(sub, {}).get(need[0], ()): out += [[got]+rest for rest in cover(need[1:], mask ^ sub)]
             sub = (sub-1) & mask
-        return None
+        return out
+    def add(here, mask, x):
+        """keep this way, unless a known one does the same and makes no other held persona anew"""
+        x.again = place.get(x.result, 0)
+        for p in x.parts:
+            if isinstance(p, Step): x.again |= p.again
+        L = here.setdefault(x.result, [])
+        if any(not y.again & ~x.again for y in L) or x.again & mask and schedule(x, [roster[k] for k in range(n) if mask >> k & 1]) is None: return
+        L[:] = [y for y in L if x.again & ~y.again]+[x]
     for size in range(2, min(n, max_used)+1):
         for combo in itertools.combinations(range(n), size):
             if cancelled(): return []
@@ -64,26 +69,28 @@ def plan_roster(rules, roster, target, max_level=99, max_used=7, recipe_ok=lambd
             while True:  # every split of the group in two; the lowest one always goes left
                 left = low | (rest ^ sub); right = sub
                 if right:
-                    for a in reach.get(left, {}).values():
-                        for b in reach.get(right, {}).values():
+                    for a in (x for L in reach.get(left, {}).values() for x in L):
+                        for b in (x for L in reach.get(right, {}).values() for x in L):
                             r = mix(a, b)
                             if r is None or lv[r] > max_level: continue  # r may still be in hand; schedule() finds a possible order
                             if r == target: note(Step(r, (a, b)))
-                            elif r not in here: here[r] = Step(r, (a, b))
+                            if not here.get(r) or r in place or here[r][0].again: add(here, mask, Step(r, (a, b)))
                 if not sub: break
                 sub = (sub-1) & rest
             for s in big:
                 r = s['result']
-                if size >= len(s['ingredients']) and lv[r] <= max_level and (r == target or r not in here):
-                    c = cover(s['ingredients'], mask)
-                    if c: (note if r == target else lambda x: here.setdefault(r, x))(Step(r, tuple(c), True))
+                if size >= len(s['ingredients']) and lv[r] <= max_level:
+                    for c in cover(s['ingredients'], mask):
+                        if r == target: note(Step(r, tuple(c), True))
+                        add(here, mask, Step(r, tuple(c), True))
             reach[mask] = here
             if target is None:
-                for r, x in here.items():
+                for r, L in here.items():
                     if r in own: continue
-                    if r not in every or len(every[r].order()) > len(x.order()):
-                        q = schedule(x, roster)
-                        if q: x.sequence = q; every[r] = x
+                    for x in L:
+                        if r not in every or len(every[r].order()) > len(x.order()):
+                            q = schedule(x, roster)
+                            if q: x.sequence = q; every[r] = x
         if found: break
     if target is None: return every
     found.sort(key=lambda p: (len(p.order()), sum(fee(x.result) for x in p.order()), sum(l for _, l in p.used()))); return found[:limit]

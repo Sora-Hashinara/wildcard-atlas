@@ -1,61 +1,67 @@
 # Wildcard Atlas
 
-A persona fusion planner for Persona 3 Reload, Persona 4 Golden and Persona 5 Royal (Steam versions). You pick a persona, and it tells you step by step how to make it from the personas you have. It is built to work well with screen readers such as NVDA.
+A persona fusion planner for **Persona 3 Reload**, **Persona 4 Golden** and **Persona 5 Royal**, for the Steam versions on Windows.
 
-This is an early test, version 0.1.0. It is an unofficial fan tool, not connected to Atlus or Sega.
+Pick a persona, and it tells you step by step how to make it from what you have. It reads your personas and compendium from the running game, and it is made to work well with screen readers such as NVDA.
 
-## What it does
+This is an unofficial fan tool, not connected to Atlus or Sega.
 
-- Plans fusions from the personas you are holding, or from those and your compendium.
-- Finds the fewest fusions, or the lowest cost with the compendium.
-- Plans personas with the skills you choose, and says what to pass on in every fusion.
-- Lists the Velvet Room requests for personas and plans them.
-- Filters and sorts all personas: what you can make now, what is not in your compendium, arcana, skills, affinities and more.
-- Hides the names of locked personas and later requests, so it does not spoil the story.
-- Works without internet.
+## Download
 
-## Installing
+1. Get the Windows zip from the [latest release](https://github.com/Sora-Hashinara/wildcard-atlas/releases/latest).
+2. Unpack the whole zip into a folder of your own.
+3. Open `Wildcard Atlas.exe`. Nothing has to be installed.
 
-1. Install Python 3.10 or newer from python.org, on Windows.
-2. In this folder, run `python -m pip install -r requirements.txt`. This installs wxPython and numpy.
-3. Open `Wildcard Atlas.pyw`.
+Windows may warn about an unknown publisher, because the program is not signed. Choose "More info", then "Run anyway".
 
-## Using it
+## Quick guide
 
-### Reading from the game (recommended)
+1. Start your game and load your save.
+2. Open the Atlas and press Alt+R to read your personas.
+3. Press Alt+S and type part of a persona's name.
+4. Press Alt+P for the persona list, choose one, and press Enter.
 
-For the best experience, start the game, load your save, and press Alt+R in the Atlas. It then knows your personas with their exact levels and skills, your compendium and its prices, your money and level, and what is still locked. It only reads the game's memory. It never writes to the game or to your save.
+The plan appears in the last box, one fusion per line.
 
-After playing on, press Alt+R again. The Atlas does not update by itself. If a game update moves things, it says that the version is not supported.
+## What it can do
 
-### Adding personas by hand
+- Plan with only the personas you are holding, or with your compendium too.
+- Find the fewest fusions, or the lowest cost when it uses the compendium.
+- Plan a persona with the skills you choose, and say what to pass on in every fusion.
+- Plan the Velvet Room attendants' requests for personas.
+- Filter and sort all personas: what you can make now, what is missing from your compendium, skills, affinities and more.
+- Work without the game: you can add your personas by hand.
+- Remember your settings for each game.
 
-This works without the game. Type your own level (Alt+N), then add personas (Alt+B). Compendium plans and prices need the game.
+## Safe for your save and free of spoilers
 
-### Making a plan
+- It only reads the game's memory. It never writes to the game or to your save.
+- It works without internet and sends nothing anywhere.
+- Names of locked personas and later requests are hidden. You can show them in the settings (F2).
 
-1. Search for a persona (Alt+S) and choose it in the persona list (Alt+P).
-2. Press Enter for a plan, or Alt+W to choose skills first.
-3. The plan appears in the last box (Alt+L), one fusion per line.
+## The full guide
 
-### Settings
-
-Your choices are remembered for each game. Press F2 to show locked names, to stop remembering personas you added by hand, or to go back to the default settings.
-
-[README.txt](README.txt) has all keys and details.
+[README.txt](README.txt) explains everything and lists all keys. It also comes with the download.
 
 ## Good to know
 
 - Longer plans are not always the shortest possible.
 - Persona 3 Reload: the main story only, not Episode Aigis.
-- Not covered yet: passing on traits, Fusion Alarms, fusion accidents, and bonus levels from confidants and social links.
+- Not covered: passing on traits, Fusion Alarms, fusion accidents, and bonus levels from confidants and social links.
+- After a game update the Atlas may say that the version is not supported yet. Adding personas by hand still works then.
 
-## For developers
+## Running from the source
 
-- `atlas` is the program. The rules for each game are in `rules_p3r.py`, `rules_p4g.py` and `rules_p5r.py`.
-- `tests` compares the rules with the games' own code and the planners with exhaustive searches. Some tests need the game running.
-- `tools` makes the data files from extracted game tables. Those tables are not included.
+1. Install Python 3.10 or newer.
+2. Run `python -m pip install -r requirements.txt`.
+3. Open `Wildcard Atlas.pyw`.
+
+The folders:
+
+- `atlas`: the program. Each game has its own `rules_` and `game_` file.
+- `tests`: compares the rules with the games' own code, and the planners with exhaustive searches. Some tests need a game running.
+- `tools`: makes the data files from extracted game tables, which are not included. `build_exe.py` makes the Windows version.
 
 ## Licence
 
-The code is under the MIT licence, see [LICENSE](LICENSE). Persona and all names from the games belong to Atlus and Sega.
+The code is under the [MIT licence](LICENSE). Persona and all names from the games belong to Atlus and Sega.

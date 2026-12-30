@@ -1,9 +1,9 @@
 """Remembers the user's choices in one small text file (JSON). A missing or damaged file is replaced by a new one with the normal settings."""
-import json, os
+import json, os, sys
 NAME = 'settings.json'
 def place():
     """next to the program; if that folder cannot be written, in the user's application data"""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    here = os.path.dirname(os.path.abspath(sys.executable)) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # frozen: the compiled program
     try:
         t = os.path.join(here, '.write_test'); open(t, 'w').close(); os.remove(t); return os.path.join(here, NAME)
     except OSError: return os.path.join(os.environ.get('APPDATA') or os.path.expanduser('~'), 'Wildcard Atlas', NAME)

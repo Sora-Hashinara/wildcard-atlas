@@ -3,8 +3,8 @@ import itertools
 import numpy as np
 class Have:
     """one persona on the way: how = 'held', 'book' (summon) or 'fuse'. trained: levels to gain before it is used"""
-    __slots__ = ('id', 'level', 'skills', 'mask', 'n', 'cost', 'how', 'parts', 'picked', 'trained', 'used')
-    def __init__(s, id, level, skills, mask, cost, how, parts=(), picked=(), trained=0, used=0): s.used, s.id, s.level, s.skills, s.mask, s.n, s.cost, s.how, s.parts, s.picked, s.trained = used, id, level, skills, mask, len(skills), cost, how, parts, picked, trained
+    __slots__ = ('id', 'level', 'skills', 'mask', 'n', 'cost', 'how', 'parts', 'picked', 'trained', 'used', 'again')
+    def __init__(s, id, level, skills, mask, cost, how, parts=(), picked=(), trained=0, used=0): s.again, s.used, s.id, s.level, s.skills, s.mask, s.n, s.cost, s.how, s.parts, s.picked, s.trained = 0, used, id, level, skills, mask, len(skills), cost, how, parts, picked, trained
 class Plan:
     """steps: the fusions in order. rows: for each step, (part, 'yours' | 'made' | 'summon', yen) for its ingredients. room: extra persona slots needed"""
     def __init__(s, goal, steps, rows, room, fee): s.goal, s.steps, s.rows, s.room = goal, steps, rows, room; s.fusions = len(steps); s.summons = sum(y for r in rows for _, _, y in r); s.fees = sum(fee(x.id) for x in steps); s.yen = s.summons+s.fees
@@ -159,19 +159,22 @@ def plan_held(rules, held, target, wanted, max_level=99, max_used=6, train=0, re
     R = rules; bit = {s: 1 << k for k, s in enumerate(dict.fromkeys(wanted))}; full = (1 << len(bit))-1; mask = lambda sk: sum(bit[s] for s in set(sk) if s in bit); lv = {i: p['level'] for i, p in R.p.items()}; n = len(held); can = {}; memo = {}
     if len(set(wanted)-set(R.p[target]['skills'])) > most(R, target)+len([1 for w, _ in R.p[target]['learns'] if 0 < w <= train]): return None
     bad = {frozenset(s['ingredients']) for s in R.special if len(s['ingredients']) == 2 and not recipe_ok(s)}; big = [s for s in R.special if len(s['ingredients']) > 2 and s['result'] not in R.unavailable and recipe_ok(s) and lv[s['result']] <= max_level]
-    reach = {}; ids = [i for i, _, _ in held]
+    reach = {}; ids = [i for i, _, _ in held]; place = {i: 1 << k for k, i in enumerate(ids)}
     def put(box, x):
+        if x.how == 'fuse': x.again = place.get(x.id, 0)
+        for p in x.parts: x.again |= p.again  # held personas that are made anew on the way
         L = box.setdefault(x.id, [])
-        if any(y.mask & x.mask == x.mask and y.n >= x.n and y.cost[0] <= x.cost[0] for y in L) and x.mask != full: return
-        L[:] = [y for y in L if y.mask == full or not (x.mask & y.mask == y.mask and x.n >= y.n and x.cost[0] <= y.cost[0])]+[x]
+        if any(y.mask & x.mask == x.mask and y.n >= x.n and y.cost[0] <= x.cost[0] and not y.again & ~x.again for y in L) and x.mask != full: return
+        if x.again & x.used and replay(x, {i for i in ids if place[i] & x.used}, {}) is None: return
+        L[:] = [y for y in L if y.mask == full or not (x.mask & y.mask == y.mask and x.n >= y.n and x.cost[0] <= y.cost[0] and not x.again & ~y.again)]+[x]
         late = [(R.p[x.id]['level']+w, s) for w, s in R.p[x.id]['learns'] if w]
         for top in sorted({l for l, s in late if s in bit and x.level < l <= min(99, x.level+train-x.trained)}):
             new = [s for l, s in late if x.level < l <= top and s not in x.skills]; keep = [s for s in list(x.skills)+new if s in bit]; sk = tuple((keep+[s for s in list(x.skills)+new if s not in keep])[:8]); m = mask(sk)
-            if m & ~x.mask: put(box, Have(x.id, top, sk, m, (x.cost[0], x.cost[1]+top-x.level, 0), x.how, x.parts, x.picked, x.trained+top-x.level))
+            if m & ~x.mask: put(box, Have(x.id, top, sk, m, (x.cost[0], x.cost[1]+top-x.level, 0), x.how, x.parts, x.picked, x.trained+top-x.level, x.used))
     def child(box, r, parts):
         if r not in can: can[r] = {s for s in range(1, len(R.data['skill_rank'])) if R.can_inherit(r, s)}
         O = tuple(R.p[r]['skills']); seen = list(dict.fromkeys(s for p in parts for s in p.skills if s in can[r] and s not in O)); k = min(8-len(O), R.slots_for(sum(p.n for p in parts)), len(seen)); good = [s for s in seen if s in bit]; rest = [s for s in seen if s not in bit]; c = (1+sum(p.cost[0] for p in parts), sum(p.cost[1] for p in parts), 0)
-        for g in (good,) if len(good) <= k else itertools.combinations(good, k): pick = tuple(g)+tuple(rest[:k-len(g)]); put(box, Have(r, lv[r], O+pick, mask(O+pick), c, 'fuse', parts, pick))
+        for g in (good,) if len(good) <= k else itertools.combinations(good, k): pick = tuple(g)+tuple(rest[:k-len(g)]); put(box, Have(r, lv[r], O+pick, mask(O+pick), c, 'fuse', parts, pick, used=sum(p.used for p in parts)))
     def cover(need, m):
         """groups that make each needed ingredient; a few choices each"""
         if not need: return [()] if not m else []

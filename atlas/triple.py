@@ -70,15 +70,18 @@ def plan_held(rules, held, target, wanted=(), max_level=99, max_used=6, train=0,
     every: a dict to fill with a plan for each persona that can be made (then target is None)"""
     R = rules
     if target is not None and not possible(R, target, wanted, train): return []
-    F = Fuser(R); K = Skills(R, F, wanted, target); n = len(held); own = {F.at[i] for i, _, _ in held}; big = allowed(R, recipe_ok, max_level); level = [R.p[i]['level'] <= max_level for i in F.ids]+[False]; okay = np.array(level); reach = {}; goal = F.at[target] if target is not None else -1; found = []; seen = set()
+    F = Fuser(R); K = Skills(R, F, wanted, target); n = len(held); own = {F.at[i] for i, _, _ in held}; big = allowed(R, recipe_ok, max_level); level = [R.p[i]['level'] <= max_level for i in F.ids]+[False]; okay = np.array(level); reach = {}; goal = F.at[target] if target is not None else -1; found = []; seen = set(); place = {i: 1 << k for k, (i, _, _) in enumerate(held)}; bits = np.array([place.get(i, 0) for i in F.ids]+[0])
     class Box:  # everything one group of held personas can become
         def __init__(s): s.by = {}; s.items = None
         def put(s, x):
+            if x.how == 'fuse': x.again = place.get(x.id, 0)
+            for p in x.parts: x.again |= p.again  # held personas that are made anew on the way
             L = s.by.setdefault(x.id, [])
-            if any(y.mask & x.mask == x.mask and y.n >= x.n and y.cost[0] <= x.cost[0] for y in L): return
-            L[:] = [y for y in L if not (x.mask & y.mask == y.mask and x.n >= y.n and x.cost[0] <= y.cost[0])]+[x]
+            if any(y.mask & x.mask == x.mask and y.n >= x.n and y.cost[0] <= x.cost[0] and not y.again & ~x.again for y in L): return
+            if x.again & x.used and replay(x, {i for i, b in place.items() if b & x.used}, {}) is None: return
+            L[:] = [y for y in L if not (x.mask & y.mask == y.mask and x.n >= y.n and x.cost[0] <= y.cost[0] and not x.again & ~y.again)]+[x]
             if train and not x.trained: [s.put(y) for y in K.trained(x, train)]
-        def close(s): s.items = [x for L in s.by.values() for x in L]; s.arr = np.array([(F.at[x.id], x.level, x.mask, x.n, x.cost[0]) for x in s.items], np.int64).reshape(-1, 5); return s
+        def close(s): s.items = [x for L in s.by.values() for x in L]; s.arr = np.array([(F.at[x.id], x.level, x.mask, x.n, x.cost[0], x.again) for x in s.items], np.int64).reshape(-1, 6); return s
     def cover(need, m):
         if not need: return [()] if not m else []
         out = []; q = m
@@ -110,8 +113,10 @@ def plan_held(rules, held, target, wanted=(), max_level=99, max_used=6, train=0,
                 ix = [np.meshgrid(*[np.arange(len(reach[p].items)) for p in t], indexing='ij') for t in L]; which = np.concatenate([np.full(g[0].size, k) for k, g in enumerate(ix)]); idx = [np.concatenate([g[d].ravel() for g in ix]) for d in range(w)]; V = [np.concatenate([reach[t[d]].arr[g[d].ravel()] for t, g in zip(L, ix)]) for d in range(w)]
                 r = F.fuse2(V[0][:, 0], V[1][:, 0]) if w == 2 else F.fuse3(*[v[:, 0] for v in V], *[v[:, 1] for v in V]); u = K.omask[r]
                 for v in V: u = u | (v[:, 2] & K.inh[r])
-                cost = 1+sum(v[:, 4] for v in V); tot = sum(v[:, 3] for v in V); room = np.minimum(8-K.on[r], K.slots[tot]); key = ((r*256+u)*16+room)*64+cost; good = np.nonzero((r != F.none) & okay[r])[0]; _, one = np.unique(key[good], return_index=True)
-                for j in good[one]:
+                cost = 1+sum(v[:, 4] for v in V); tot = sum(v[:, 3] for v in V); room = np.minimum(8-K.on[r], K.slots[tot]); again = bits[r]
+                for v in V: again = again | v[:, 5]
+                key = (((r*256+u)*16+room)*64+cost)*4096+again; good = np.nonzero((r != F.none) & okay[r])[0]; good = good[np.argsort(key[good], kind='stable')]; kk = key[good]; first = np.concatenate(([True], kk[1:] != kk[:-1])) if len(kk) else np.zeros(0, bool); run = np.arange(len(kk))-np.maximum.accumulate(np.where(first, np.arange(len(kk)), 0)) if len(kk) else first
+                for j in good[first | (again[good] > 0) & (run < 4)]:
                     for x in K.child(int(r[j]), [reach[p].items[int(idx[d][j])] for d, p in enumerate(L[which[j]])]): box.put(x)
             for s in big:
                 if size >= len(s['ingredients']):
@@ -119,8 +124,8 @@ def plan_held(rules, held, target, wanted=(), max_level=99, max_used=6, train=0,
             if every is not None:
                 for i, L in box.by.items():
                     if F.at[i] not in own:
-                        x = min(L, key=lambda x: x.cost)
-                        if i not in every or every[i].fusions > x.cost[0]:
+                        for x in sorted(L, key=lambda x: x.cost):
+                            if i in every and every[i].fusions <= x.cost[0]: break
                             p = replay(x, [h[0] for h in held], {}, (), fee)
                             if p: every[i] = p
             if target is not None: ends += [x for x in box.by.get(target, ()) if x.mask == K.full]
